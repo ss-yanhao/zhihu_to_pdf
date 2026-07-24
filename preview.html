@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知乎回答 PDF 预览</title>
+  <link rel="stylesheet" href="preview.css">
+  <style id="page-style">@page { size: A4; margin: 18mm 17mm 20mm; }</style>
+</head>
+<body>
+  <aside class="toolbar" aria-label="导出设置">
+    <div class="toolbar-title">PDF 设置</div>
+    <label>
+      纸张
+      <select id="paper-size">
+        <option value="A4">A4</option>
+        <option value="Letter">Letter</option>
+      </select>
+    </label>
+    <label>
+      字号
+      <input id="font-size" type="range" min="15" max="22" value="18">
+      <output id="font-size-value">18px</output>
+    </label>
+    <label class="check"><input id="show-images" type="checkbox" checked> 保留图片</label>
+    <label class="check"><input id="show-source" type="checkbox" checked> 显示来源链接</label>
+    <button id="print" class="primary" type="button">打印 / 保存 PDF</button>
+    <button id="download-html" type="button">下载独立 HTML</button>
+    <p>打印窗口中选择“另存为 PDF”。建议开启背景图形。</p>
+  </aside>
+
+  <main id="document" class="paper" aria-live="polite">
+    <div class="loading">正在生成预览…</div>
+  </main>
+
+  <script src="vendor/mathjax/config.js"></script>
+  <script src="vendor/mathjax/tex-svg-full.js"></script>
+  <script src="preview.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知乎回答转 PDF</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <div class="logo">知</div>
+      <div>
+        <h1>知乎回答转 PDF</h1>
+        <p>清理页面元素，保留正文排版。</p>
+      </div>
+    </div>
+
+    <button id="export-current" class="primary" type="button">
+      导出当前回答
+      <span>适合回答详情页或视口中的回答</span>
+    </button>
+
+    <button id="export-all" class="secondary" type="button">
+      导出本页已加载回答
+      <span>只包含已经滚动加载到页面中的回答</span>
+    </button>
+
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

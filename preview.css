@@ -1,0 +1,437 @@
+:root {
+  color-scheme: light;
+  --article-font-size: 18px;
+  --paper-width: 210mm;
+  --ink: #172033;
+  --muted: #667085;
+  --line: #e4e7ec;
+  --accent: #175cd3;
+  font-family: Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { background: #e9edf3; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+}
+
+.toolbar {
+  position: fixed;
+  z-index: 10;
+  top: 20px;
+  left: 20px;
+  width: 230px;
+  padding: 16px;
+  border: 1px solid #d0d5dd;
+  border-radius: 14px;
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 12px 36px rgba(16,24,40,.16);
+  backdrop-filter: blur(12px);
+}
+
+.toolbar-title {
+  margin-bottom: 12px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.toolbar label {
+  display: block;
+  margin: 11px 0;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.toolbar select,
+.toolbar input[type="range"] {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.toolbar output {
+  float: right;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.toolbar .check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.toolbar button {
+  width: 100%;
+  margin-top: 9px;
+  border: 1px solid #d0d5dd;
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: white;
+  color: #344054;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toolbar button.primary {
+  border-color: #175cd3;
+  background: #175cd3;
+  color: white;
+}
+
+.toolbar button:disabled {
+  cursor: wait;
+  opacity: .68;
+}
+
+.toolbar p {
+  margin: 11px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.paper {
+  width: var(--paper-width);
+  min-height: 297mm;
+  margin: 24px auto 60px;
+  padding: 18mm 17mm 20mm;
+  background: white;
+  box-shadow: 0 5px 28px rgba(16,24,40,.14);
+}
+
+.document-header {
+  margin-bottom: 30px;
+  padding-bottom: 18px;
+  border-bottom: 2px solid #101828;
+}
+
+.document-header h1 {
+  margin: 0 0 10px;
+  font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+  font-size: 32px;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+
+.document-header .summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.answer {
+  margin-top: 28px;
+  padding-top: 4px;
+}
+
+.answer + .answer {
+  margin-top: 40px;
+  padding-top: 34px;
+  border-top: 1px solid var(--line);
+}
+
+.author-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.author-card img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.author-name {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.author-meta {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.answer-content {
+  font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+  font-size: var(--article-font-size);
+  line-height: 1.82;
+  overflow-wrap: anywhere;
+}
+
+.answer-content > :first-child { margin-top: 0; }
+.answer-content > :last-child { margin-bottom: 0; }
+
+.answer-content p,
+.answer-content ul,
+.answer-content ol,
+.answer-content blockquote,
+.answer-content pre,
+.answer-content figure,
+.answer-content table {
+  margin-top: 1em;
+  margin-bottom: 1em;
+}
+
+.answer-content h1,
+.answer-content h2,
+.answer-content h3,
+.answer-content h4 {
+  margin: 1.7em 0 .65em;
+  line-height: 1.35;
+  page-break-after: avoid;
+}
+
+.answer-content h1 { font-size: 1.55em; }
+.answer-content h2 { font-size: 1.35em; }
+.answer-content h3 { font-size: 1.18em; }
+
+.answer-content a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.answer-content img,
+.answer-content svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.answer-content .zh-pdf-block-media,
+.answer-content figure > img,
+.answer-content figure > svg {
+  display: block;
+  margin: 1.25em auto;
+  break-inside: avoid;
+}
+
+.answer-content .zh-pdf-inline-link {
+  display: inline !important;
+  white-space: normal;
+  break-inside: auto;
+}
+
+.answer-content .zh-pdf-inline-link > span,
+.answer-content .zh-pdf-inline-link > em,
+.answer-content .zh-pdf-inline-link > strong {
+  display: inline !important;
+  margin: 0 !important;
+}
+
+.answer-content .zh-pdf-inline-media,
+.answer-content .zh-pdf-inline-link img,
+.answer-content .zh-pdf-inline-link svg {
+  display: inline-block !important;
+  width: auto;
+  max-width: 1.2em;
+  max-height: 1.2em;
+  margin: 0 .08em !important;
+  vertical-align: -.18em;
+  break-inside: auto;
+}
+
+.answer-content figure {
+  break-inside: avoid;
+}
+
+.answer-content figcaption {
+  margin-top: -.65em;
+  color: var(--muted);
+  text-align: center;
+  font-family: Inter, "PingFang SC", sans-serif;
+  font-size: .74em;
+}
+
+.answer-content blockquote {
+  margin-left: 0;
+  padding: .05em 0 .05em 1em;
+  border-left: 4px solid #b2ccff;
+  color: #475467;
+}
+
+.answer-content pre {
+  max-width: 100%;
+  padding: 14px 16px;
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: .78em;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  break-inside: avoid-page;
+}
+
+.answer-content code {
+  border-radius: 4px;
+  padding: .1em .28em;
+  background: #f2f4f7;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: .88em;
+}
+
+.answer-content pre code {
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.answer-content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: Inter, "PingFang SC", sans-serif;
+  font-size: .82em;
+}
+
+.answer-content th,
+.answer-content td {
+  border: 1px solid #d0d5dd;
+  padding: 8px 10px;
+  vertical-align: top;
+}
+
+.answer-content .zh-pdf-native-math {
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 1.05em;
+}
+
+.zh-pdf-math-inline {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 .06em;
+  vertical-align: -.2em;
+  line-height: 1;
+}
+
+.zh-pdf-math-inline mjx-container {
+  display: inline-block !important;
+  margin: 0 !important;
+}
+
+.zh-pdf-math-display {
+  display: block;
+  max-width: 100%;
+  margin: 1.15em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  break-inside: avoid-page;
+}
+
+.zh-pdf-math-display mjx-container[display="true"] {
+  display: inline-block !important;
+  min-width: min-content;
+  margin: 0 !important;
+  text-align: left;
+}
+
+.zh-pdf-math mjx-container svg {
+  display: inline-block !important;
+  max-width: none;
+  height: auto;
+  margin: 0 !important;
+  overflow: visible;
+}
+
+/*
+ * MathJax tex2svg can append an assistive MathML twin. It is useful to screen
+ * readers only when MathJax's matching runtime stylesheet is present; without
+ * that stylesheet Chromium renders it as a second formula with scrollbars.
+ * The preview wrapper already carries the TeX source in aria-label.
+ */
+.answer-content mjx-assistive-mml {
+  display: none !important;
+  position: absolute !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+}
+
+.zh-pdf-math-error {
+  border-radius: 4px;
+  padding: .08em .25em;
+  background: #fff4e5;
+  color: #93370d;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: .88em;
+  white-space: pre-wrap;
+}
+
+.embedded-media {
+  padding: 10px 12px;
+  border: 1px dashed #98a2b3;
+  border-radius: 7px;
+  font-family: Inter, "PingFang SC", sans-serif;
+  font-size: .82em;
+}
+
+.answer-source {
+  margin-top: 28px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-family: Inter, "PingFang SC", sans-serif;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.answer-source a { color: inherit; }
+
+.loading,
+.error {
+  padding: 80px 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.hide-images .answer-content img,
+.hide-images .answer-content picture,
+.hide-images .answer-content figure:has(img) {
+  display: none !important;
+}
+
+.hide-source .answer-source { display: none; }
+
+@media (max-width: 1100px) {
+  .toolbar {
+    position: sticky;
+    top: 0;
+    width: 100%;
+    border-radius: 0;
+  }
+
+  .paper {
+    width: min(100%, 210mm);
+    margin-top: 0;
+  }
+}
+
+@media print {
+  html, body { background: white; }
+  .toolbar { display: none !important; }
+  .paper {
+    width: auto;
+    min-height: auto;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .answer-content a { color: inherit; }
+  .answer-content a[href]::after {
+    content: none;
+  }
+  .answer + .answer { break-before: page; }
+}

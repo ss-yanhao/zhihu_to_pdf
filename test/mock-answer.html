@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>如何测试知乎回答转 PDF？ - 知乎</title>
+</head>
+<body>
+  <h1 class="QuestionHeader-title">如何测试知乎回答转 PDF？</h1>
+  <article class="AnswerItem ContentItem" data-zop='{"itemId":"123456"}'>
+    <div class="AuthorInfo-name"><a class="UserLink-link">测试作者</a></div>
+    <div class="AuthorInfo-detail">测试简介</div>
+    <time datetime="2026-07-25T09:00:00.000Z"></time>
+    <button class="VoteButton--up">赞同 42</button>
+    <div class="RichContent-inner RichText ztext">
+      <p>这是第一段，包含<a href="/question/1">相对链接</a>。</p>
+      <p>
+        人可以在没有 DDL
+        <a class="RichText-LinkCardContainer" href="https://www.zhihu.com/zhida/123" aria-label="知乎直答引用">
+          <span><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 0L10 6L16 8L10 10L8 16L6 10L0 8L6 6Z"></path></svg></span>
+        </a>、环境约束下继续工作。
+      </p>
+      <p>行内公式 <span class="ztext-math" data-tex="x^2+y^2"><svg></svg></span> 应在句子中。</p>
+      <p><span class="ztext-math" data-tex="\\frac{a}{b}=c"><svg></svg></span></p>
+      <p>旧式公式：<img eeimg="1" src="https://www.zhihu.com/equation?tex=E%3Dmc%5E2" alt="E=mc^2"></p>
+      <h2>小标题</h2>
+      <blockquote>一段引用。</blockquote>
+      <pre><code>const answer = 42;</code></pre>
+      <span class="katex"><span class="katex-mathml"><math><semantics><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">x+1</annotation></semantics></math></span><span class="katex-html">x+1</span></span>
+      <script>alert('should be removed')</script>
+      <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Crect width='40' height='20' fill='gray'/%3E%3C/svg%3E" alt="测试图">
+    </div>
+  </article>
+  <article class="AnswerItem ContentItem" data-zop='{"itemId":"789012"}'>
+    <div class="AuthorInfo-name">第二作者</div>
+    <div class="RichContent-inner"><p>第二个回答。</p></div>
+  </article>
+  <script src="../extractor.js"></script>
+  <script>
+    const result = ZhihuPdfExtractor.extract('all');
+    const html = result.answers[0].contentHtml;
+    const pass = result.schemaVersion === 2
+      && result.answers.length === 2
+      && result.answers[0].author.name === '测试作者'
+      && !html.includes('<script')
+      && html.includes('zh-pdf-inline-link')
+      && html.includes('zh-pdf-inline-media')
+      && html.includes('zh-pdf-math-inline')
+      && html.includes('zh-pdf-math-display')
+      && html.includes('data-tex="E=mc^2"')
+      && html.includes('data-tex="x+1"');
+    document.body.setAttribute('data-test-result', pass ? 'PASS' : 'FAIL');
+    const output = document.createElement('pre');
+    output.id = 'test-output';
+    output.textContent = JSON.stringify({ pass, result }, null, 2);
+    document.body.appendChild(output);
+  </script>
+</body>
+</html>
