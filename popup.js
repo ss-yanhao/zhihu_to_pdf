@@ -80,5 +80,12 @@ currentButton.addEventListener('click', () => exportAnswers('current'));
 allButton.addEventListener('click', () => exportAnswers('all'));
 
 document.querySelector('#open-options')?.addEventListener('click', () => {
-  chrome.runtime.openOptionsPage();
+  try {
+    const result = chrome.runtime.openOptionsPage();
+    if (result && typeof result.catch === 'function') {
+      result.catch(() => setStatus('无法打开设置页，请右键扩展图标 → 选项'));
+    }
+  } catch (e) {
+    setStatus('无法打开设置页，请右键扩展图标 → 选项');
+  }
 });
