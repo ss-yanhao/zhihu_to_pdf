@@ -2,11 +2,14 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-python -m json.tool "$ROOT/manifest.json" >/dev/null
-for file in extractor.js content.js popup.js preview.js vendor/mathjax/config.js test/mathjax-test.js test/layout-test.js; do
+PYTHON="$(command -v python3 || command -v python)"
+"$PYTHON" -m json.tool "$ROOT/manifest.json" >/dev/null
+for file in extractor.js content.js popup.js preview.js vendor/mathjax/config.js test/mathjax-test.js test/layout-test.js test/preview-naming.test.js test/title-extraction.test.js; do
   node --check "$ROOT/$file"
 done
 echo "Static checks: PASS"
+node "$ROOT/test/preview-naming.test.js"
+node "$ROOT/test/title-extraction.test.js"
 
 BROWSER="$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)"
 if [[ -z "$BROWSER" ]]; then

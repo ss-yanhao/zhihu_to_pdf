@@ -8,8 +8,13 @@ const showImages = document.querySelector('#show-images');
 const showSource = document.querySelector('#show-source');
 const pageStyle = document.querySelector('#page-style');
 const printButton = document.querySelector('#print');
+const docTitleInput = document.querySelector('#doc-title');
+const fileNameInput = document.querySelector('#file-name');
 
 let mathReady = Promise.resolve();
+let originalTitle = '知乎回答';
+let fileNameTouched = false;
+let authorNames = [];
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -62,7 +67,14 @@ function renderAnswer(answer, index) {
 
 function render(data) {
   const countText = data.answers.length > 1 ? `共 ${data.answers.length} 个已加载回答` : '单个回答';
-  document.title = `${data.title} - 知乎回答`;
+  originalTitle = data.title || '知乎回答';
+  authorNames = (data.answers || [])
+    .map((answer) => answer.author?.name)
+    .filter(Boolean);
+  fileNameTouched = false;
+  docTitleInput.value = originalTitle;
+  fileNameInput.value = defaultFileName();
+  document.title = `${originalTitle} - 知乎回答`;
   documentNode.innerHTML = `
     <header class="document-header">
       <h1>${escapeHtml(data.title)}</h1>
@@ -168,14 +180,35 @@ function safeFilename(value) {
   return value.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120) || '知乎回答';
 }
 
+function currentDocTitle() {
+  return docTitleInput.value.trim() || originalTitle;
+}
+
+// 默认文件名：<标题>-<作者名>的回答；多回答为「第一作者等的回答」；无作者回退旧格式
+function defaultFileName() {
+  const title = currentDocTitle();
+  if (!authorNames.length) return `${title} - 知乎回答`;
+  const author = authorNames.length > 1 ? `${authorNames[0]}等` : authorNames[0];
+  return `${title}-${author}的回答`;
+}
+
+function currentFileName() {
+  return safeFilename(fileNameInput.value.trim() || defaultFileName());
+}
+
 printButton.addEventListener('click', async () => {
   const oldText = printButton.textContent;
+  const oldTitle = document.title;
   printButton.disabled = true;
   printButton.textContent = '正在准备公式和图片…';
   try {
     await prepareForPrint();
+    // 打印对话框的默认文件名与 PDF 元数据取自 document.title，
+    // 打印期间临时换成用户编辑的文件名，打印结束后恢复。
+    document.title = currentFileName();
     window.print();
   } finally {
+    document.title = oldTitle;
     printButton.disabled = false;
     printButton.textContent = oldText;
   }
@@ -187,7 +220,7 @@ document.querySelector('#download-html').addEventListener('click', async () => {
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `${safeFilename(document.title)}.html`;
+    link.download = `${currentFileName()}.html`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch (error) {
@@ -198,6 +231,19 @@ document.querySelector('#download-html').addEventListener('click', async () => {
 [paperSize, fontSize, showImages, showSource].forEach((control) => {
   control.addEventListener('input', updateView);
   control.addEventListener('change', updateView);
+});
+
+docTitleInput.addEventListener('input', () => {
+  const title = currentDocTitle();
+  const heading = documentNode.querySelector('.document-header h1');
+  if (heading) heading.textContent = title;
+  document.title = `${title} - 知乎回答`;
+  // 文件名未被手动编辑过时跟随标题，按默认格式「标题-作者名的回答」更新
+  if (!fileNameTouched) fileNameInput.value = defaultFileName();
+});
+
+fileNameInput.addEventListener('input', () => {
+  fileNameTouched = true;
 });
 
 (async () => {

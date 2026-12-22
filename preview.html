@@ -11,6 +11,14 @@
   <aside class="toolbar" aria-label="导出设置">
     <div class="toolbar-title">PDF 设置</div>
     <label>
+      标题
+      <input id="doc-title" type="text" maxlength="120" placeholder="PDF 首页显示的标题">
+    </label>
+    <label>
+      文件名
+      <input id="file-name" type="text" maxlength="120" placeholder="默认：标题-作者名的回答">
+    </label>
+    <label>
       纸张
       <select id="paper-size">
         <option value="A4">A4</option>
@@ -26,7 +34,7 @@
     <label class="check"><input id="show-source" type="checkbox" checked> 显示来源链接</label>
     <button id="print" class="primary" type="button">打印 / 保存 PDF</button>
     <button id="download-html" type="button">下载独立 HTML</button>
-    <p>打印窗口中选择“另存为 PDF”。建议开启背景图形。</p>
+    <p>打印窗口中选择“另存为 PDF”。建议开启背景图形。标题会印在 PDF 首页；文件名默认「标题-作者名的回答」，同时用于下载 HTML，留空按默认格式。</p>
   </aside>
 
   <main id="document" class="paper" aria-live="polite">

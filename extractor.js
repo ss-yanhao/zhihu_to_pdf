@@ -178,24 +178,90 @@
     return best;
   }
 
-  function questionTitle() {
-    const selectors = [
-      '.QuestionHeader-title',
-      'h1.QuestionHeader-title',
-      'h1',
-      'meta[property="og:title"]'
-    ];
+  const SITE_DEFAULT_TITLES = new Set([
+    '知乎',
+    '知乎 - 有问题就会有答案',
+    '有问题就会有答案',
+    '首页',
+    '发现',
+    '想法',
+    '通知',
+    '私信',
+    '收藏',
+    '会员'
+  ]);
 
-    for (const selector of selectors) {
-      const node = document.querySelector(selector);
-      const value = selector.startsWith('meta')
-        ? node?.getAttribute('content')
-        : node?.textContent;
-      const cleaned = value?.replace(/\s+/g, ' ').trim();
-      if (cleaned) return cleaned.replace(/\s*-\s*知乎\s*$/, '');
+  function cleanQuestionTitle(value) {
+    const cleaned = String(value || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\s*-\s*知乎\s*$/, '')
+      .trim();
+    if (!cleaned || SITE_DEFAULT_TITLES.has(cleaned)) return '';
+    return cleaned;
+  }
+
+  function cardQuestionTitle(answerElement) {
+    // 信息流 / 搜索结果等页面：回答卡片的标题链接就是它所属的问题
+    const link = answerElement.querySelector(
+      'h2.ContentItem-title a, h3.ContentItem-title a, h2 a[href*="/question/"], h3 a[href*="/question/"]'
+    );
+    return cleanQuestionTitle(link?.textContent);
+  }
+
+  function jsonLdQuestionTitle() {
+    for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+      try {
+        const data = JSON.parse(script.textContent);
+        const items = Array.isArray(data) ? data : [data];
+        for (const item of items) {
+          const type = Array.isArray(item?.['@type'])
+            ? item['@type'].join(' ')
+            : item?.['@type'] || '';
+          if (/Question/i.test(type)) {
+            const value = cleanQuestionTitle(item.name);
+            if (value) return value;
+          }
+        }
+      } catch {
+        // 忽略无法解析的结构化数据
+      }
+    }
+    return '';
+  }
+
+  function questionTitle(answers = []) {
+    // 1) 页面级精确来源：问题页 / 回答详情页顶部的问题标题
+    for (const selector of ['.QuestionHeader-title', 'h1.QuestionHeader-title']) {
+      const value = cleanQuestionTitle(document.querySelector(selector)?.textContent);
+      if (value) return value;
     }
 
-    return document.title.replace(/\s*-\s*知乎\s*$/, '').trim() || '知乎回答';
+    // 2) 回答卡片自身的所属问题标题（首页信息流等页面没有问题页标题时，
+    //    这是唯一可靠的来源，也避免落到侧边栏噪声上）
+    for (const answer of answers) {
+      const value = cleanQuestionTitle(answer?.questionTitle);
+      if (value) return value;
+    }
+
+    // 3) 结构化数据里的 Question.name
+    const jsonLd = jsonLdQuestionTitle();
+    if (jsonLd) return jsonLd;
+
+    // 4) 松散兜底：只接受明确指向问题的 h1，排除侧边栏等噪声元素
+    for (const h of document.querySelectorAll('h1')) {
+      if (h.querySelector('a[href*="/question/"]') || h.closest('.QuestionHeader')) {
+        const value = cleanQuestionTitle(h.textContent);
+        if (value) return value;
+      }
+    }
+
+    const og = cleanQuestionTitle(
+      document.querySelector('meta[property="og:title"]')?.getAttribute('content')
+    );
+    if (og) return og;
+
+    return cleanQuestionTitle(document.title) || '知乎回答';
   }
 
   function authorInfo(answerElement) {
@@ -534,6 +600,7 @@
       author,
       dates,
       voteText: voteText(answerElement),
+      questionTitle: cardQuestionTitle(answerElement),
       contentHtml: sanitizeClone(contentRoot),
       sourceUrl: absoluteUrl(sourceUrl)
     };
@@ -565,7 +632,7 @@
     return {
       schemaVersion: 2,
       mode,
-      title: questionTitle(),
+      title: questionTitle(answers),
       pageUrl: location.href,
       answers,
       exportedAt: new Date().toISOString()
@@ -577,6 +644,8 @@
     findAnswerElements,
     currentAnswerElement,
     sanitizeClone,
-    texFromMathNode
+    texFromMathNode,
+    questionTitle,
+    cardQuestionTitle
   };
 })();

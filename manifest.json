@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "知乎回答转 PDF",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "将知乎回答整理为干净的 PDF 预览页，保留行内链接并修复公式重复与滚动条问题。",
   "permissions": [
     "activeTab",
