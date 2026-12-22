@@ -34,6 +34,8 @@
     <label class="check"><input id="show-source" type="checkbox" checked> 显示来源链接</label>
     <button id="print" class="primary" type="button">打印 / 保存 PDF</button>
     <button id="download-html" type="button">下载独立 HTML</button>
+    <button id="ima-save" type="button">存入 ima 知识库</button>
+    <p id="ima-status" role="status" aria-live="polite"></p>
     <p>打印窗口中选择“另存为 PDF”。建议开启背景图形。标题会印在 PDF 首页；文件名默认「标题-作者名的回答」，同时用于下载 HTML，留空按默认格式。</p>
   </aside>
 
@@ -43,6 +45,8 @@
 
   <script src="vendor/mathjax/config.js"></script>
   <script src="vendor/mathjax/tex-svg-full.js"></script>
+  <script src="vendor/turndown/turndown.js"></script>
+  <script src="md.js"></script>
   <script src="preview.js"></script>
 </body>
 </html>

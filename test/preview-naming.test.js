@@ -9,10 +9,13 @@ const path = require('path');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'preview.js'), 'utf8');
 
-function makeEnv(customData) {
+function makeEnv(customData, opts) {
+  opts = opts || {};
   const registry = {};     // 顶层 selector → 元素
   const docRegistry = {};  // 文档区内部 selector → 元素
   const captured = { titleAtPrint: null, printCalls: 0, downloads: [] };
+  const sets = [];         // chrome.storage.local.set 调用记录
+  const imaCalls = [];     // ima 接口调用记录
 
   function makeEl(tag) {
     const listeners = {};
@@ -85,15 +88,48 @@ function makeEnv(customData) {
     },
     location: { search: '?id=t1' },
     chrome: {
-      storage: { local: { get: async (key) => ({ [key]: stored[key] }) } },
+      storage: {
+        local: {
+          get: async (query) => {
+            if (query && typeof query === 'object' && !Array.isArray(query)) {
+              const out = {};
+              for (const k of Object.keys(query)) {
+                out[k] = k === 'ima' ? (opts.ima || null) : (stored[k] ?? query[k]);
+              }
+              return out;
+            }
+            return { [query]: stored[query] };
+          },
+          set: async (obj) => {
+            sets.push(obj);
+            if (obj.ima) opts.ima = obj.ima; // 让后续 get 读到缓存写入
+          }
+        }
+      },
       runtime: { getURL: (p) => p }
+    },
+    ZhihuPdfMarkdown: {
+      buildMarkdown: () => '# 测试问题\n\n正文MD'
     },
     URLSearchParams,
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} },
     Blob: class Blob {
       constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; }
     },
-    fetch: async () => ({ ok: true, text: async () => '/*css*/' }),
+    fetch: async (url, init) => {
+      const u = String(url);
+      if (u.includes('ima.qq.com')) {
+        imaCalls.push({ url: u, init });
+        const ok = (data) => ({ ok: true, status: 200, json: async () => ({ code: 0, data }) });
+        if (u.includes('search_knowledge_base')) {
+          return ok({ info_list: [{ kb_name: '测试库', kb_id: 'kb-1' }] });
+        }
+        if (u.includes('import_doc')) return ok({ note_id: 'note-9' });
+        if (u.includes('add_knowledge')) return ok({ media_id: 'm-1' });
+        return ok({});
+      }
+      return { ok: true, text: async () => '/*css*/' };
+    },
     setTimeout: (fn, ms) => {
       const t = setTimeout(fn, ms);
       if (t.unref) t.unref();
@@ -110,6 +146,8 @@ function makeEnv(customData) {
     registry,
     docRegistry,
     captured,
+    sets,
+    imaCalls,
     document: documentStub,
     async flush() {
       for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
@@ -203,6 +241,52 @@ function makeEnv(customData) {
     env3.registry['#file-name'].value,
     '测试问题 - 知乎回答',
     '无作者信息时回退既有格式'
+  );
+
+  // 11) ima 未配置：提示去设置，不发任何请求
+  let env4 = makeEnv(undefined, { ima: null });
+  await env4.flush();
+  await env4.registry['#ima-save']._listeners.click();
+  await env4.flush();
+  assert.ok(
+    env4.registry['#ima-status'].textContent.includes('扩展设置'),
+    '未配置时应提示去扩展设置'
+  );
+  assert.strictEqual(env4.imaCalls.length, 0, '未配置时不应调用 ima 接口');
+
+  // 12) 已配置：查知识库 → 建笔记 → 挂知识库，参数与请求头正确
+  env4 = makeEnv(undefined, {
+    ima: { clientId: 'cid', apiKey: 'key', kbName: '测试库' }
+  });
+  await env4.flush();
+  await env4.registry['#ima-save']._listeners.click();
+  await env4.flush();
+  assert.strictEqual(env4.imaCalls.length, 3, '应依次调用 search/import/add 三个接口');
+  assert.ok(env4.imaCalls[0].url.includes('search_knowledge_base'), '先查知识库');
+  assert.ok(env4.imaCalls[1].url.includes('import_doc'), '再建笔记');
+  const importBody = JSON.parse(env4.imaCalls[1].init.body);
+  assert.strictEqual(importBody.content_format, 1, 'content_format 应为 MARKDOWN');
+  assert.ok(importBody.content.includes('# 测试问题'), '笔记内容应为生成的 Markdown');
+  const addBody = JSON.parse(env4.imaCalls[2].init.body);
+  assert.strictEqual(addBody.media_type, 11, 'media_type 应为笔记');
+  assert.strictEqual(addBody.knowledge_base_id, 'kb-1', '应挂到查到的知识库');
+  assert.strictEqual(addBody.note_info.content_id, 'note-9', '应引用刚建的笔记');
+  assert.strictEqual(
+    env4.imaCalls[0].init.headers['ima-openapi-clientid'],
+    'cid',
+    '请求头应带凭证'
+  );
+  assert.ok(env4.registry['#ima-status'].textContent.includes('已存入'), '应显示成功状态');
+  assert.strictEqual(env4.registry['#ima-save'].disabled, false, '完成后按钮恢复可用');
+
+  // 13) 知识库 id 缓存：第二次写入不再搜索
+  await env4.registry['#ima-save']._listeners.click();
+  await env4.flush();
+  assert.strictEqual(env4.imaCalls.length, 5, '缓存命中后每次只调用 import+add');
+  assert.ok(!env4.imaCalls[3].url.includes('search_knowledge_base'), '第二次不再查知识库');
+  assert.ok(
+    env4.sets.some((s) => s.ima && s.ima.kbId === 'kb-1'),
+    '知识库 id 应写入缓存'
   );
 
   assert.ok(!captured.alerts, '不应触发错误弹窗: ' + captured.alerts);

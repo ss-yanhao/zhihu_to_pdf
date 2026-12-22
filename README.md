@@ -2,6 +2,10 @@
 
 一个 Chrome / Edge Manifest V3 扩展。它会提取知乎回答正文，生成干净的独立预览页，再调用浏览器打印功能保存为 PDF。
 
+## v0.4.0 新增
+
+预览页新增「存入 ima 知识库」：走 ima OpenAPI（Agent 接口）两步直写——`import_doc` 建 Markdown 笔记 → `add_knowledge` 挂到默认知识库。扩展选项页（弹窗内「ima 转存设置」按钮或右键扩展图标 → 选项）配置 Client ID / Api Key / 默认知识库，支持一键拉取知识库列表与测试连接；凭证仅存本机 chrome.storage.local，不进代码与仓库。配套新增 `md.js`（回答 → Markdown，公式还原为 TeX 源码），转换依赖 MIT 协议的 turndown。
+
 ## v0.3.0 新增
 
 预览页工具栏新增“标题”和“文件名”输入框，导出前可编辑：标题实时更新 PDF 首页大标题；文件名用于“另存为 PDF”的默认文件名和下载 HTML，默认格式为「标题-作者名的回答」（多回答为「标题-第一作者等的回答」，无作者信息回退「标题 - 知乎回答」），留空按默认格式；文件名跟随标题实时更新，手动编辑过文件名后停止跟随。
@@ -22,6 +26,7 @@
 - 公式只保留一份可见 SVG；移除 MathJax 的辅助 MathML 副本，避免重复公式和原生滚动条。
 - 可选 A4 / Letter、字号、是否保留图片和来源链接。
 - 导出前可编辑 PDF 首页标题与保存文件名。
+- 一键把回答转存为 Markdown 写入 ima 知识库（OpenAPI 直连，默认知识库可配置）。
 - 可额外下载独立 HTML；公式会以自包含 SVG 保留。
 - 不上传回答内容；提取和预览都在本地浏览器内完成。
 
@@ -70,10 +75,14 @@
 - `extractor.js`：知乎 DOM 定位、正文清洗、行内链接修复和公式源码提取。
 - `content.js`：扩展消息桥接。
 - `popup.*`：扩展弹窗。
-- `preview.*`：PDF 预览、公式渲染、页面设置和打印。
+- `preview.*`：PDF 预览、公式渲染、页面设置、打印与 ima 转存。
+- `md.js`：回答数据 → Markdown（ima 转存用）。
+- `options.*`：ima 凭证与默认知识库设置页。
 - `vendor/mathjax/`：本地公式渲染器及其许可证。
+- `vendor/turndown/`：HTML → Markdown 转换器及其 MIT 许可证。
 - `test/mock-answer.html`：离线提取器测试页。
 - `test/mathjax-test.html`：离线公式渲染测试页。
+- `test/md-test.html`：Markdown 生成浏览器测试页。
 
 ## 开发测试
 
@@ -84,9 +93,13 @@ node --check popup.js
 node --check preview.js
 node --check vendor/mathjax/config.js
 node test/preview-naming.test.js
+node test/title-extraction.test.js
 bash test/run_test.sh
 ```
 
+浏览器测试需要本机 Chrome/Chromium（macOS 自动探测 `/Applications/Google Chrome.app`，
+无 GNU `timeout` 时用内置看门狗）；找不到浏览器时自动跳过。
+
 ## 许可证
 
-扩展自身代码使用 MIT License。`vendor/mathjax/` 中的 MathJax 使用 Apache License 2.0，许可证全文见该目录中的 `LICENSE`。
+扩展自身代码使用 MIT License。`vendor/mathjax/` 中的 MathJax 使用 Apache License 2.0，`vendor/turndown/` 中的 turndown 使用 MIT License，许可证全文分别见各目录中的 `LICENSE`。

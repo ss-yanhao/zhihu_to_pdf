@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "知乎回答转 PDF",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "将知乎回答整理为干净的 PDF 预览页，保留行内链接并修复公式重复与滚动条问题。",
   "permissions": [
     "activeTab",
@@ -10,7 +10,8 @@
   ],
   "host_permissions": [
     "https://www.zhihu.com/*",
-    "https://*.zhihu.com/*"
+    "https://*.zhihu.com/*",
+    "https://ima.qq.com/*"
   ],
   "action": {
     "default_title": "知乎回答转 PDF",
@@ -21,6 +22,9 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
+  },
+  "options": {
+    "page": "options.html"
   },
   "icons": {
     "16": "icons/icon16.png",

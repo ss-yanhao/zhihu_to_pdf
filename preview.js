@@ -10,11 +10,14 @@ const pageStyle = document.querySelector('#page-style');
 const printButton = document.querySelector('#print');
 const docTitleInput = document.querySelector('#doc-title');
 const fileNameInput = document.querySelector('#file-name');
+const imaSaveButton = document.querySelector('#ima-save');
+const imaStatus = document.querySelector('#ima-status');
 
 let mathReady = Promise.resolve();
 let originalTitle = '知乎回答';
 let fileNameTouched = false;
 let authorNames = [];
+let currentData = null;
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -228,6 +231,92 @@ document.querySelector('#download-html').addEventListener('click', async () => {
   }
 });
 
+async function imaPost(path, body, creds) {
+  let resp;
+  try {
+    resp = await fetch(`https://ima.qq.com${path}`, {
+      method: 'POST',
+      headers: {
+        'ima-openapi-clientid': creds.clientId,
+        'ima-openapi-apikey': creds.apiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+  } catch {
+    throw new Error('无法连接 ima 服务，请检查网络。');
+  }
+  let json = null;
+  try {
+    json = await resp.json();
+  } catch {
+    /* 非 JSON 响应 */
+  }
+  if (!resp.ok || !json || json.code !== 0) {
+    const msg = json && json.msg ? json.msg : `HTTP ${resp.status}`;
+    throw new Error(`ima 接口错误：${msg}`);
+  }
+  return json.data || {};
+}
+
+async function saveToIma() {
+  const stored = await chrome.storage.local.get({ ima: null });
+  const creds = stored.ima;
+  if (!creds?.clientId || !creds?.apiKey || !creds?.kbName) {
+    throw new Error('请先在扩展设置中填写 ima 凭证与默认知识库（右键扩展图标 → 选项）。');
+  }
+  if (!currentData) throw new Error('预览数据不存在，请回到知乎页面重新导出。');
+  if (typeof globalThis.ZhihuPdfMarkdown === 'undefined') {
+    throw new Error('Markdown 生成器未加载。');
+  }
+  const md = globalThis.ZhihuPdfMarkdown.buildMarkdown(currentData);
+
+  // 知识库 id 按名称缓存，名称变了才重查
+  let kbId = creds.kbId && creds.kbIdFor === creds.kbName ? creds.kbId : '';
+  if (!kbId) {
+    const found = await imaPost(
+      '/openapi/wiki/v1/search_knowledge_base',
+      { query: creds.kbName, cursor: '', limit: 20 },
+      creds
+    );
+    const list = found.info_list || [];
+    const hit = list.find((kb) => (kb.kb_name || kb.name) === creds.kbName);
+    if (!hit) {
+      const names = list.map((kb) => kb.kb_name || kb.name).filter(Boolean).join('、');
+      throw new Error(`未找到知识库「${creds.kbName}」。${names ? `可用：${names}` : ''}`);
+    }
+    kbId = hit.kb_id || hit.id;
+    await chrome.storage.local.set({ ima: { ...creds, kbId, kbIdFor: creds.kbName } });
+  }
+
+  const created = await imaPost(
+    '/openapi/note/v1/import_doc',
+    { content_format: 1, content: md },
+    creds
+  );
+  if (!created.note_id) throw new Error('ima 创建笔记失败：未返回 note_id。');
+  await imaPost('/openapi/wiki/v1/add_knowledge', {
+    media_type: 11,
+    title: currentData.title || '知乎回答',
+    knowledge_base_id: kbId,
+    note_info: { content_id: created.note_id }
+  }, creds);
+  return creds.kbName;
+}
+
+imaSaveButton.addEventListener('click', async () => {
+  imaSaveButton.disabled = true;
+  imaStatus.textContent = '正在写入 ima…';
+  try {
+    const kbName = await saveToIma();
+    imaStatus.textContent = `已存入 ima 知识库「${kbName}」`;
+  } catch (error) {
+    imaStatus.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    imaSaveButton.disabled = false;
+  }
+});
+
 [paperSize, fontSize, showImages, showSource].forEach((control) => {
   control.addEventListener('input', updateView);
   control.addEventListener('change', updateView);
@@ -255,6 +344,7 @@ fileNameInput.addEventListener('input', () => {
     const stored = await chrome.storage.local.get(key);
     const payload = stored[key];
     if (!payload?.data) throw new Error('预览数据不存在或已过期，请回到知乎页面重新导出。');
+    currentData = payload.data;
     render(payload.data);
     updateView();
     mathReady = renderMath(documentNode);

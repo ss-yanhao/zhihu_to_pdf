@@ -78,3 +78,7 @@ async function exportAnswers(mode) {
 
 currentButton.addEventListener('click', () => exportAnswers('current'));
 allButton.addEventListener('click', () => exportAnswers('all'));
+
+document.querySelector('#open-options')?.addEventListener('click', () => {
+  chrome.runtime.openOptionsPage();
+});
