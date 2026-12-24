@@ -9,13 +9,24 @@ const path = require('path');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'preview.js'), 'utf8');
 
+const nodeCrypto = require('crypto');
+
+// 与 preview.js cosPutObject 同算法：按裸路径签名（COS 服务端先解码再验签）
+function expectedCosSignature(secretKey, keyTime, rawPath, host) {
+  const signKey = nodeCrypto.createHmac('sha1', secretKey).update(keyTime).digest('hex');
+  const httpString = `put\n${rawPath}\n\nhost=${encodeURIComponent(host)}\n`;
+  const stringToSign = `sha1\n${keyTime}\n${nodeCrypto.createHash('sha1').update(httpString).digest('hex')}\n`;
+  return nodeCrypto.createHmac('sha1', signKey).update(stringToSign).digest('hex');
+}
+
 function makeEnv(customData, opts) {
   opts = opts || {};
   const registry = {};     // 顶层 selector → 元素
   const docRegistry = {};  // 文档区内部 selector → 元素
-  const captured = { titleAtPrint: null, printCalls: 0, downloads: [] };
+  const captured = { titleAtPrint: null, printCalls: 0, downloads: [], blobs: [] };
   const sets = [];         // chrome.storage.local.set 调用记录
   const imaCalls = [];     // ima 接口调用记录
+  const cosCalls = [];     // COS 直传记录
 
   function makeEl(tag) {
     const listeners = {};
@@ -109,12 +120,14 @@ function makeEnv(customData, opts) {
       runtime: { getURL: (p) => p }
     },
     ZhihuPdfMarkdown: {
-      buildMarkdown: () => '# 测试问题\n\n正文MD'
+      buildMarkdown: () => (opts.big ? 'x'.repeat(10 * 1024 * 1024 + 1) : '# 测试问题\n\n正文MD')
     },
+    crypto: globalThis.crypto,
+    TextEncoder,
     URLSearchParams,
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} },
     Blob: class Blob {
-      constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; }
+      constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; captured.blobs.push(this); }
     },
     fetch: async (url, init) => {
       const u = String(url);
@@ -124,9 +137,27 @@ function makeEnv(customData, opts) {
         if (u.includes('search_knowledge_base')) {
           return ok({ info_list: [{ kb_name: '测试库', kb_id: 'kb-1' }] });
         }
-        if (u.includes('import_doc')) return ok({ note_id: 'note-9' });
+        if (u.includes('check_repeated_names')) {
+          const body = JSON.parse(init.body);
+          return ok({ results: [{ name: body.params[0].name, is_repeated: !!opts.repeated }] });
+        }
+        if (u.includes('create_media')) {
+          return ok({
+            media_id: 'media-9',
+            cos_credential: {
+              token: 'tok-1', secret_id: 'sid-1', secret_key: 'skey-1',
+              start_time: '1700000000', expired_time: '1700003600',
+              appid: '1250000000', bucket_name: 'bkt-1', region: 'ap-guangzhou',
+              custom_domain: '', cos_key: 'ima/openapi/测试 文件.md'
+            }
+          });
+        }
         if (u.includes('add_knowledge')) return ok({ media_id: 'm-1' });
         return ok({});
+      }
+      if (u.includes('.myqcloud.com')) {
+        cosCalls.push({ url: u, init });
+        return { ok: true, status: 200 };
       }
       return { ok: true, text: async () => '/*css*/' };
     },
@@ -148,6 +179,7 @@ function makeEnv(customData, opts) {
     captured,
     sets,
     imaCalls,
+    cosCalls,
     document: documentStub,
     async flush() {
       for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
@@ -254,40 +286,131 @@ function makeEnv(customData, opts) {
   );
   assert.strictEqual(env4.imaCalls.length, 0, '未配置时不应调用 ima 接口');
 
-  // 12) 已配置：查知识库 → 建笔记 → 挂知识库，参数与请求头正确
+  // 12) 已配置：两步流程——①生成 md 文件 ②查重→建媒体→COS 直传→挂知识库
   env4 = makeEnv(undefined, {
     ima: { clientId: 'cid', apiKey: 'key', kbName: '测试库' }
   });
   await env4.flush();
   await env4.registry['#ima-save']._listeners.click();
   await env4.flush();
-  assert.strictEqual(env4.imaCalls.length, 3, '应依次调用 search/import/add 三个接口');
+  assert.strictEqual(env4.imaCalls.length, 4, '应依次 search/check/create/add 四个接口');
   assert.ok(env4.imaCalls[0].url.includes('search_knowledge_base'), '先查知识库');
-  assert.ok(env4.imaCalls[1].url.includes('import_doc'), '再建笔记');
-  const importBody = JSON.parse(env4.imaCalls[1].init.body);
-  assert.strictEqual(importBody.content_format, 1, 'content_format 应为 MARKDOWN');
-  assert.ok(importBody.content.includes('# 测试问题'), '笔记内容应为生成的 Markdown');
-  const addBody = JSON.parse(env4.imaCalls[2].init.body);
-  assert.strictEqual(addBody.media_type, 11, 'media_type 应为笔记');
+  assert.ok(env4.imaCalls[1].url.includes('check_repeated_names'), '再查重名');
+  const checkBody = JSON.parse(env4.imaCalls[1].init.body);
+  assert.strictEqual(checkBody.params[0].name, '测试问题-作者甲的回答.md', '查重文件名应含 .md');
+  assert.strictEqual(checkBody.params[0].media_type, 7, '查重 media_type 应为 MarkDown');
+  assert.strictEqual(checkBody.knowledge_base_id, 'kb-1', '查重应带知识库 id');
+  assert.ok(env4.imaCalls[2].url.includes('create_media'), '再创建媒体');
+  const createBody = JSON.parse(env4.imaCalls[2].init.body);
+  assert.strictEqual(createBody.file_name, '测试问题-作者甲的回答.md', '文件名应含扩展名');
+  assert.strictEqual(createBody.file_ext, 'md', 'file_ext 为 md');
+  assert.strictEqual(createBody.content_type, 'text/markdown', 'content_type 为 markdown');
+  assert.strictEqual(createBody.knowledge_base_id, 'kb-1', '建媒体挂到查到的知识库');
+  assert.ok(createBody.file_size > 0, 'file_size 应为字节数');
+  assert.ok(env4.imaCalls[3].url.includes('add_knowledge'), '最后挂知识库');
+  const addBody = JSON.parse(env4.imaCalls[3].init.body);
+  assert.strictEqual(addBody.media_type, 7, 'media_type 应为文件 MarkDown');
+  assert.strictEqual(addBody.media_id, 'media-9', '应引用 create_media 返回的 media_id');
+  assert.strictEqual(addBody.title, '测试问题-作者甲的回答.md', 'title 应原样等于文件名');
   assert.strictEqual(addBody.knowledge_base_id, 'kb-1', '应挂到查到的知识库');
-  assert.strictEqual(addBody.note_info.content_id, 'note-9', '应引用刚建的笔记');
+  assert.strictEqual(addBody.file_info.file_name, addBody.title, 'file_name 与 title 一致');
+  assert.strictEqual(addBody.file_info.cos_key, 'ima/openapi/测试 文件.md', 'file_info 带 cos_key');
+  assert.strictEqual(addBody.file_info.file_size, createBody.file_size, 'file_size 两处一致');
   assert.strictEqual(
     env4.imaCalls[0].init.headers['ima-openapi-clientid'],
     'cid',
     '请求头应带凭证'
   );
-  assert.ok(env4.registry['#ima-status'].textContent.includes('已存入'), '应显示成功状态');
+
+  // 第二步的 COS 直传：编码路径 + 裸路径签名 + 临时凭证令牌
+  assert.strictEqual(env4.cosCalls.length, 1, '应有一次 COS 上传');
+  const cosCall = env4.cosCalls[0];
+  assert.strictEqual(cosCall.init.method, 'PUT', 'COS 上传用 PUT');
+  assert.ok(
+    cosCall.url.startsWith('https://bkt-1.cos.ap-guangzhou.myqcloud.com/ima/openapi/'),
+    'COS 域名与前缀正确：' + cosCall.url
+  );
+  assert.ok(
+    cosCall.url.includes('%E6%B5%8B%E8%AF%95%20%E6%96%87%E4%BB%B6.md'),
+    '中文与空格应按段编码'
+  );
+  assert.strictEqual(
+    cosCall.init.headers['x-cos-security-token'],
+    'tok-1',
+    '应带临时凭证令牌'
+  );
+  const expectedSig = expectedCosSignature(
+    'skey-1',
+    '1700000000;1700003600',
+    '/ima/openapi/测试 文件.md',
+    'bkt-1.cos.ap-guangzhou.myqcloud.com'
+  );
+  assert.ok(
+    cosCall.init.headers.Authorization.includes(`q-signature=${expectedSig}`),
+    '签名应按裸路径计算'
+  );
+  assert.ok(cosCall.init.headers.Authorization.includes('q-header-list=host'), '只签 host');
+  assert.ok(cosCall.init.body && cosCall.init.body.length > 0, '应携带文件字节');
+
+  assert.ok(env4.registry['#ima-status'].textContent.includes('已上传'), '应显示成功状态');
   assert.strictEqual(env4.registry['#ima-save'].disabled, false, '完成后按钮恢复可用');
 
   // 13) 知识库 id 缓存：第二次写入不再搜索
   await env4.registry['#ima-save']._listeners.click();
   await env4.flush();
-  assert.strictEqual(env4.imaCalls.length, 5, '缓存命中后每次只调用 import+add');
-  assert.ok(!env4.imaCalls[3].url.includes('search_knowledge_base'), '第二次不再查知识库');
+  assert.strictEqual(env4.imaCalls.length, 7, '缓存命中后每次只调用 check+create+add');
+  assert.ok(!env4.imaCalls[4].url.includes('search_knowledge_base'), '第二次不再查知识库');
+  assert.strictEqual(env4.cosCalls.length, 2, '第二次也应上传 COS');
   assert.ok(
     env4.sets.some((s) => s.ima && s.ima.kbId === 'kb-1'),
     '知识库 id 应写入缓存'
   );
+
+  // 14) 重名文件：自动追加时间戳保留两份，title 跟随重命名
+  const envDup = makeEnv(undefined, {
+    ima: { clientId: 'cid', apiKey: 'key', kbName: '测试库' },
+    repeated: true
+  });
+  await envDup.flush();
+  await envDup.registry['#ima-save']._listeners.click();
+  await envDup.flush();
+  const dupCreate = JSON.parse(envDup.imaCalls[2].init.body);
+  assert.match(
+    dupCreate.file_name,
+    /^测试问题-作者甲的回答_\d{14}\.md$/,
+    '重名应追加 14 位时间戳'
+  );
+  const dupAdd = JSON.parse(envDup.imaCalls[3].init.body);
+  assert.strictEqual(dupAdd.title, dupCreate.file_name, 'title 应跟随重命名');
+  assert.ok(
+    envDup.registry['#ima-status'].textContent.includes('时间戳'),
+    '状态应提示已加时间戳'
+  );
+
+  // 15) MD 超过 10MB：本地拦截，不发任何请求
+  const envBig = makeEnv(undefined, {
+    ima: { clientId: 'cid', apiKey: 'key', kbName: '测试库' },
+    big: true
+  });
+  await envBig.flush();
+  await envBig.registry['#ima-save']._listeners.click();
+  await envBig.flush();
+  assert.ok(envBig.registry['#ima-status'].textContent.includes('10MB'), '超限应提示 10MB');
+  assert.strictEqual(envBig.imaCalls.length, 0, '超限不应发任何请求');
+  assert.strictEqual(envBig.cosCalls.length, 0, '超限不应上传 COS');
+
+  // 16) 下载 MD 文件：同一份内容、同一个文件名
+  const envDl = makeEnv();
+  await envDl.flush();
+  await envDl.registry['#download-md']._listeners.click();
+  assert.strictEqual(
+    envDl.captured.downloads[envDl.captured.downloads.length - 1],
+    '测试问题-作者甲的回答.md',
+    'MD 下载名 = 文件名.md'
+  );
+  const lastBlob = envDl.captured.blobs[envDl.captured.blobs.length - 1];
+  assert.ok(lastBlob.parts[0].includes('# 测试问题'), 'MD 内容应为生成的 Markdown');
+  assert.strictEqual(lastBlob.type, 'text/markdown;charset=utf-8', 'MD MIME 正确');
 
   assert.ok(!captured.alerts, '不应触发错误弹窗: ' + captured.alerts);
   console.log('ALL PREVIEW NAMING TESTS PASSED');

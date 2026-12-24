@@ -231,6 +231,21 @@ document.querySelector('#download-html').addEventListener('click', async () => {
   }
 });
 
+// 第一步（下载侧）：与打印导出同一份内容、同一个文件名，直接下载 .md
+document.querySelector('#download-md').addEventListener('click', () => {
+  try {
+    const file = buildMarkdownFile();
+    const blob = new Blob([file.content], { type: 'text/markdown;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = file.fileName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (error) {
+    alert(error instanceof Error ? error.message : String(error));
+  }
+});
+
 async function imaPost(path, body, creds) {
   let resp;
   try {
@@ -259,17 +274,120 @@ async function imaPost(path, body, creds) {
   return json.data || {};
 }
 
+// ── 第一步：把目标内容生成 md 文件（与 PDF 导出同一份内容、同一个文件名） ──
+function buildMarkdownFile() {
+  if (!currentData) throw new Error('预览数据不存在，请回到知乎页面重新导出。');
+  if (typeof globalThis.ZhihuPdfMarkdown === 'undefined') {
+    throw new Error('Markdown 生成器未加载。');
+  }
+  const content = globalThis.ZhihuPdfMarkdown.buildMarkdown(currentData);
+  const fileName = `${currentFileName()}.md`;
+  const bytes = new TextEncoder().encode(content);
+  return { content, fileName, bytes, size: bytes.length };
+}
+
+// ── COS 临时凭证直传：签名用裸 cos_key（COS 服务端先解码再验签，与官方 SDK 行为一致），
+//    请求 URL 按段 encodeURIComponent；只签 host，附 x-cos-security-token。 ──
+function bytesToHex(buffer) {
+  return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hmacSha1Hex(keyText, dataText) {
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(keyText), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']
+  );
+  return bytesToHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(dataText)));
+}
+
+async function sha1Hex(text) {
+  return bytesToHex(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)));
+}
+
+async function cosPutObject(cred, bytes, contentType) {
+  const host = `${cred.bucket_name}.cos.${cred.region}.myqcloud.com`;
+  const rawPath = `/${cred.cos_key}`;
+  const urlPath = `/${String(cred.cos_key).split('/').map(encodeURIComponent).join('/')}`;
+  const keyTime = `${cred.start_time};${cred.expired_time}`;
+  const signKey = await hmacSha1Hex(cred.secret_key, keyTime);
+  const httpString = `put\n${rawPath}\n\nhost=${encodeURIComponent(host)}\n`;
+  const stringToSign = `sha1\n${keyTime}\n${await sha1Hex(httpString)}\n`;
+  const signature = await hmacSha1Hex(signKey, stringToSign);
+  const authorization = [
+    'q-sign-algorithm=sha1',
+    `q-ak=${cred.secret_id}`,
+    `q-sign-time=${keyTime}`,
+    `q-key-time=${keyTime}`,
+    'q-header-list=host',
+    'q-url-param-list=',
+    `q-signature=${signature}`
+  ].join('&');
+
+  let resp;
+  try {
+    resp = await fetch(`https://${host}${urlPath}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: authorization,
+        'Content-Type': contentType,
+        'x-cos-security-token': cred.token
+      },
+      body: bytes
+    });
+  } catch {
+    throw new Error('COS 上传失败：无法连接对象存储。');
+  }
+  if (!resp.ok) throw new Error(`COS 上传失败：HTTP ${resp.status}`);
+}
+
+// ── 第二步：把文件上传到 ima 目标位置（重名检查 → create_media → COS 直传 → add_knowledge） ──
+async function uploadFileToIma(file, creds, kbId) {
+  let fileName = file.fileName;
+  const check = await imaPost('/openapi/wiki/v1/check_repeated_names', {
+    params: [{ name: fileName, media_type: 7 }],
+    knowledge_base_id: kbId
+  }, creds);
+  const repeated = (check.results || []).some((r) => r.name === fileName && r.is_repeated);
+  let renamed = false;
+  if (repeated) {
+    const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    fileName = fileName.replace(/\.md$/, `_${ts}.md`);
+    renamed = true;
+  }
+
+  const created = await imaPost('/openapi/wiki/v1/create_media', {
+    file_name: fileName,
+    file_size: file.size,
+    content_type: 'text/markdown',
+    knowledge_base_id: kbId,
+    file_ext: 'md'
+  }, creds);
+  if (!created.media_id || !created.cos_credential) {
+    throw new Error('ima 创建媒体失败：未返回上传凭证。');
+  }
+  await cosPutObject(created.cos_credential, file.bytes, 'text/markdown');
+
+  await imaPost('/openapi/wiki/v1/add_knowledge', {
+    media_type: 7,
+    media_id: created.media_id,
+    title: fileName,
+    knowledge_base_id: kbId,
+    file_info: {
+      cos_key: created.cos_credential.cos_key,
+      file_size: file.size,
+      file_name: fileName
+    }
+  }, creds);
+  return { fileName, renamed };
+}
+
 async function saveToIma() {
   const stored = await chrome.storage.local.get({ ima: null });
   const creds = stored.ima;
   if (!creds?.clientId || !creds?.apiKey || !creds?.kbName) {
     throw new Error('请先在扩展设置中填写 ima 凭证与默认知识库（右键扩展图标 → 选项）。');
   }
-  if (!currentData) throw new Error('预览数据不存在，请回到知乎页面重新导出。');
-  if (typeof globalThis.ZhihuPdfMarkdown === 'undefined') {
-    throw new Error('Markdown 生成器未加载。');
-  }
-  const md = globalThis.ZhihuPdfMarkdown.buildMarkdown(currentData);
+  const file = buildMarkdownFile();
+  if (file.size > 10 * 1024 * 1024) throw new Error('Markdown 超过 10MB 上限，无法上传。');
 
   // 知识库 id 按名称缓存，名称变了才重查
   let kbId = creds.kbId && creds.kbIdFor === creds.kbName ? creds.kbId : '';
@@ -289,27 +407,17 @@ async function saveToIma() {
     await chrome.storage.local.set({ ima: { ...creds, kbId, kbIdFor: creds.kbName } });
   }
 
-  const created = await imaPost(
-    '/openapi/note/v1/import_doc',
-    { content_format: 1, content: md },
-    creds
-  );
-  if (!created.note_id) throw new Error('ima 创建笔记失败：未返回 note_id。');
-  await imaPost('/openapi/wiki/v1/add_knowledge', {
-    media_type: 11,
-    title: currentData.title || '知乎回答',
-    knowledge_base_id: kbId,
-    note_info: { content_id: created.note_id }
-  }, creds);
-  return creds.kbName;
+  const result = await uploadFileToIma(file, creds, kbId);
+  return { kbName: creds.kbName, fileName: result.fileName, renamed: result.renamed };
 }
 
 imaSaveButton.addEventListener('click', async () => {
   imaSaveButton.disabled = true;
-  imaStatus.textContent = '正在写入 ima…';
+  imaStatus.textContent = '正在生成 md 并上传…';
   try {
-    const kbName = await saveToIma();
-    imaStatus.textContent = `已存入 ima 知识库「${kbName}」`;
+    const result = await saveToIma();
+    imaStatus.textContent = `已上传「${result.fileName}」到知识库「${result.kbName}」` +
+      (result.renamed ? '（已有同名文件，已自动加时间戳）' : '');
   } catch (error) {
     imaStatus.textContent = error instanceof Error ? error.message : String(error);
   } finally {

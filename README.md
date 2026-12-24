@@ -2,6 +2,10 @@
 
 一个 Chrome / Edge Manifest V3 扩展。它会提取知乎回答正文，生成干净的独立预览页，再调用浏览器打印功能保存为 PDF。
 
+## v0.5.0 新增
+
+预览页新增「下载 MD 文件」，与打印导出 PDF 用同一份内容、同一个文件名，一键下载 .md。「存入 ima 知识库」改为文件直传，逻辑拆成两步：①把目标内容生成 md 文件（`buildMarkdownFile`）②把文件上传到 ima 目标位置（`uploadFileToIma`：`check_repeated_names` 重名检查 → `create_media` 取 COS 临时凭证 → 浏览器直传腾讯云 COS → `add_knowledge` 挂 `media_type=7` 文件条目）。知识库里以 .md 文件形式存在（title = 文件名含扩展名），同名文件自动追加时间戳保留两份；MD 超过 10MB 在本地拦截。
+
 ## v0.4.0 新增
 
 预览页新增「存入 ima 知识库」：走 ima OpenAPI（Agent 接口）两步直写——`import_doc` 建 Markdown 笔记 → `add_knowledge` 挂到默认知识库。扩展选项页（弹窗内「ima 转存设置」按钮或右键扩展图标 → 选项）配置 Client ID / Api Key / 默认知识库，支持一键拉取知识库列表与测试连接；凭证仅存本机 chrome.storage.local，不进代码与仓库。配套新增 `md.js`（回答 → Markdown，公式还原为 TeX 源码），转换依赖 MIT 协议的 turndown。
@@ -26,7 +30,7 @@
 - 公式只保留一份可见 SVG；移除 MathJax 的辅助 MathML 副本，避免重复公式和原生滚动条。
 - 可选 A4 / Letter、字号、是否保留图片和来源链接。
 - 导出前可编辑 PDF 首页标题与保存文件名。
-- 一键把回答转存为 Markdown 写入 ima 知识库（OpenAPI 直连，默认知识库可配置）。
+- 一键下载 Markdown 文件，或把 .md 文件直传 ima 知识库（OpenAPI 直连，默认知识库可配置）。
 - 可额外下载独立 HTML；公式会以自包含 SVG 保留。
 - 不上传回答内容；提取和预览都在本地浏览器内完成。
 
@@ -75,7 +79,7 @@
 - `extractor.js`：知乎 DOM 定位、正文清洗、行内链接修复和公式源码提取。
 - `content.js`：扩展消息桥接。
 - `popup.*`：扩展弹窗。
-- `preview.*`：PDF 预览、公式渲染、页面设置、打印与 ima 转存。
+- `preview.*`：PDF 预览、公式渲染、页面设置、打印、MD 下载与 ima 文件直传。
 - `md.js`：回答数据 → Markdown（ima 转存用）。
 - `options.*`：ima 凭证与默认知识库设置页。
 - `vendor/mathjax/`：本地公式渲染器及其许可证。
